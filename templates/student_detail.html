@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ student.name }} – FaceAttend{% endblock %}
+{% block page_title %}Student Detail{% endblock %}
+
+{% block content %}
+<div class="two-col-layout">
+
+  <div class="card">
+    <div class="card-header">
+      <h3><i class="fas fa-id-badge"></i> Profile</h3>
+      <a href="{{ url_for('students') }}" class="btn btn-secondary btn-sm">
+        <i class="fas fa-arrow-left"></i> Back
+      </a>
+    </div>
+    <div class="card-body profile-body">
+      {% if student.photo_path and student.photo_path != 'None' %}
+        <img src="{{ url_for('static', filename=student.photo_path.replace('static/', '')) }}"
+             class="profile-photo" alt="{{ student.name }}"/>
+      {% else %}
+        <div class="profile-photo-placeholder"><i class="fas fa-user"></i></div>
+      {% endif %}
+      <div class="profile-info">
+        <h2>{{ student.name }}</h2>
+        <div class="profile-fields">
+          <div class="pf-row"><span class="pf-label">Student ID</span><span class="badge badge-blue">{{ student.student_id }}</span></div>
+          <div class="pf-row"><span class="pf-label">Course</span><span>{{ student.course or '—' }}</span></div>
+          <div class="pf-row"><span class="pf-label">Email</span><span>{{ student.email or '—' }}</span></div>
+          <div class="pf-row"><span class="pf-label">Face Data</span>
+            <span class="badge {% if student.face_encoding %}badge-green{% else %}badge-gray{% endif %}">
+              {% if student.face_encoding %}<i class="fas fa-check"></i> Enrolled{% else %}Not enrolled{% endif %}
+            </span>
+          </div>
+          <div class="pf-row"><span class="pf-label">Registered</span><span>{{ student.created_at[:10] if student.created_at else '—' }}</span></div>
+          <div class="pf-row"><span class="pf-label">Total Present</span>
+            <span class="badge badge-purple">{{ records|length }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h3><i class="fas fa-history"></i> Attendance History</h3></div>
+    <div class="card-body">
+      {% if records %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>#</th><th>Date & Time</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for r in records %}
+            <tr>
+              <td>{{ loop.index }}</td>
+              <td>{{ r.timestamp }}</td>
+              <td><span class="badge badge-green">{{ r.status }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state"><i class="fas fa-calendar-times"></i><p>No attendance records yet.</p></div>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+{% endblock %}

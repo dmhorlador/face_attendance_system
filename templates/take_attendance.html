@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Take Attendance – FaceAttend{% endblock %}
+{% block page_title %}Take Attendance{% endblock %}
+
+{% block content %}
+<div class="attendance-layout">
+
+  <!-- Camera panel -->
+  <div class="card camera-card">
+    <div class="card-header">
+      <h3><i class="fas fa-camera"></i> Live Camera</h3>
+      <div class="cam-controls">
+        <button id="startBtn" class="btn btn-primary btn-sm" onclick="startCamera()">
+          <i class="fas fa-play"></i> Start Camera
+        </button>
+        <button id="stopBtn" class="btn btn-secondary btn-sm" onclick="stopCamera()" style="display:none">
+          <i class="fas fa-stop"></i> Stop
+        </button>
+      </div>
+    </div>
+    <div class="card-body camera-body">
+      <div class="video-wrapper">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="canvas" style="display:none"></canvas>
+        <div id="cam-placeholder" class="cam-placeholder">
+          <i class="fas fa-camera-slash"></i>
+          <p>Camera is off. Click "Start Camera".</p>
+        </div>
+        <div id="scanning-overlay" class="scanning-overlay" style="display:none">
+          <div class="scan-line"></div>
+          <span class="scan-label">SCANNING…</span>
+        </div>
+      </div>
+
+      <div class="cam-actions">
+        <button id="captureBtn" class="btn btn-success btn-lg" onclick="captureAndRecognize()" disabled>
+          <i class="fas fa-fingerprint"></i> Identify &amp; Mark Attendance
+        </button>
+        <label class="toggle-row">
+          <input type="checkbox" id="autoMode" onchange="toggleAuto()"/>
+          <span class="toggle-label">Auto-scan (every 3 s)</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results panel -->
+  <div class="results-panel">
+    <div class="card">
+      <div class="card-header"><h3><i class="fas fa-check-double"></i> Recognition Result</h3></div>
+      <div class="card-body" id="resultBox">
+        <div class="result-idle">
+          <i class="fas fa-user-circle"></i>
+          <p>Awaiting scan…</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3><i class="fas fa-list-check"></i> Today's Log</h3>
+        <span id="todayCount" class="badge badge-blue">0</span>
+      </div>
+      <div class="card-body" style="padding:0">
+        <ul id="todayLog" class="today-log">
+          <li class="log-empty">No attendance yet today.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let stream = null;
+let autoTimer = null;
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    const video = document.getElementById('video');
+    video.srcObject = stream;
+    document.getElementById('cam-placeholder').style.display = 'none';
+    document.getElementById('startBtn').style.display = 'none';
+    document.getElementById('stopBtn').style.display = 'inline-flex';
+    document.getElementById('captureBtn').disabled = false;
+  } catch (e) {
+    showResult('error', 'Camera Error', e.message, null);
+  }
+}
+
+function stopCamera() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  const video = document.getElementById('video');
+  video.srcObject = null;
+  document.getElementById('cam-placeholder').style.display = 'flex';
+  document.getElementById('startBtn').style.display = 'inline-flex';
+  document.getElementById('stopBtn').style.display = 'none';
+  document.getElementById('captureBtn').disabled = true;
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  document.getElementById('autoMode').checked = false;
+}
+
+function toggleAuto() {
+  const on = document.getElementById('autoMode').checked;
+  if (on) {
+    autoTimer = setInterval(captureAndRecognize, 3000);
+  } else {
+    if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  }
+}
+
+async function captureAndRecognize() {
+  if (!stream) return;
+  const video  = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  canvas.width  = video.videoWidth  || 640;
+  canvas.height = video.videoHeight || 480;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const imageData = canvas.toDataURL('image/jpeg', 0.85);
+
+  // Show scanning animation
+  const overlay = document.getElementById('scanning-overlay');
+  overlay.style.display = 'flex';
+
+  try {
+    const resp = await fetch('/api/recognize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: imageData })
+    });
+    const data = await resp.json();
+    overlay.style.display = 'none';
+
+    if (data.success) {
+      if (data.already_marked) {
+        showResult('warning', 'Already Marked', data.message, data.student);
+      } else {
+        showResult('success', 'Attendance Marked!', data.message, data.student, data.confidence);
+        addToLog(data.student);
+      }
+    } else {
+      showResult('error', 'Not Recognized', data.message, null);
+    }
+  } catch (e) {
+    overlay.style.display = 'none';
+    showResult('error', 'Error', e.message, null);
+  }
+}
+
+function showResult(type, title, msg, student, confidence) {
+  const icons = { success: 'check-circle', warning: 'exclamation-triangle', error: 'times-circle' };
+  const colors = { success: '#22c55e', warning: '#f59e0b', error: '#ef4444' };
+  let studentHTML = '';
+  if (student) {
+    studentHTML = `
+      <div class="result-student">
+        <div class="rs-name">${student.name}</div>
+        <div class="rs-meta"><span>ID: ${student.student_id}</span><span>${student.course || ''}</span></div>
+        ${confidence ? `<div class="rs-conf">Confidence: ${confidence}%</div>` : ''}
+      </div>`;
+  }
+  document.getElementById('resultBox').innerHTML = `
+    <div class="result-card">
+      <i class="fas fa-${icons[type]}" style="color:${colors[type]};font-size:2.5rem"></i>
+      <div class="result-title" style="color:${colors[type]}">${title}</div>
+      <div class="result-msg">${msg}</div>
+      ${studentHTML}
+    </div>`;
+}
+
+function addToLog(student) {
+  const log = document.getElementById('todayLog');
+  const empty = log.querySelector('.log-empty');
+  if (empty) empty.remove();
+
+  const now = new Date().toLocaleTimeString();
+  const li = document.createElement('li');
+  li.className = 'log-item';
+  li.innerHTML = `<span class="log-name">${student.name}</span><span class="log-time">${now}</span>`;
+  log.prepend(li);
+
+  const countEl = document.getElementById('todayCount');
+  countEl.textContent = parseInt(countEl.textContent || '0') + 1;
+}
+</script>
+{% endblock %}

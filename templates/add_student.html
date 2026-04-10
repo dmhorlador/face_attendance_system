@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}Add Student – FaceAttend{% endblock %}
+{% block page_title %}Add Student{% endblock %}
+
+{% block content %}
+<div class="add-student-layout">
+
+  <!-- Form -->
+  <div class="card">
+    <div class="card-header"><h3><i class="fas fa-user-plus"></i> Student Information</h3></div>
+    <div class="card-body">
+      <form method="POST" action="{{ url_for('add_student_route') }}" id="studentForm">
+        <input type="hidden" name="face_image" id="faceImageData"/>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label><i class="fas fa-user"></i> Full Name *</label>
+            <input type="text" name="name" placeholder="e.g. Juan dela Cruz" required/>
+          </div>
+          <div class="form-group">
+            <label><i class="fas fa-id-card"></i> Student ID *</label>
+            <input type="text" name="student_id" placeholder="e.g. 2024-00001" required/>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label><i class="fas fa-envelope"></i> Email</label>
+            <input type="email" name="email" placeholder="student@school.edu"/>
+          </div>
+          <div class="form-group">
+            <label><i class="fas fa-book"></i> Course / Section</label>
+            <input type="text" name="course" placeholder="e.g. BSCS 3A"/>
+          </div>
+        </div>
+
+        <div id="faceStatus" class="face-status face-none">
+          <i class="fas fa-camera"></i> No face captured yet
+        </div>
+
+        <div class="form-actions">
+          <a href="{{ url_for('students') }}" class="btn btn-secondary">
+            <i class="fas fa-arrow-left"></i> Cancel
+          </a>
+          <button type="submit" class="btn btn-primary" id="submitBtn">
+            <i class="fas fa-save"></i> Save Student
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Camera -->
+  <div class="card">
+    <div class="card-header">
+      <h3><i class="fas fa-camera"></i> Capture Face</h3>
+      <button id="camToggle" class="btn btn-primary btn-sm" onclick="toggleCamera()">
+        <i class="fas fa-play"></i> Start Camera
+      </button>
+    </div>
+    <div class="card-body camera-body">
+      <div class="video-wrapper">
+        <video id="regVideo" autoplay playsinline muted></video>
+        <canvas id="regCanvas" style="display:none"></canvas>
+        <div id="regPlaceholder" class="cam-placeholder">
+          <i class="fas fa-camera-slash"></i>
+          <p>Start the camera to capture face</p>
+        </div>
+        <div id="previewWrap" style="display:none" class="preview-wrap">
+          <img id="capturedPreview" alt="Captured face"/>
+        </div>
+      </div>
+      <div class="cam-actions">
+        <button id="captureBtn" class="btn btn-success" onclick="capturePhoto()" disabled>
+          <i class="fas fa-camera-retro"></i> Capture Face
+        </button>
+        <button id="retakeBtn" class="btn btn-secondary" onclick="retake()" style="display:none">
+          <i class="fas fa-redo"></i> Retake
+        </button>
+      </div>
+      <p class="cam-hint"><i class="fas fa-info-circle"></i>
+        Position your face clearly in the frame, then click Capture.
+      </p>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let regStream = null;
+let cameraOn = false;
+
+async function toggleCamera() {
+  if (cameraOn) { stopReg(); } else { await startReg(); }
+}
+
+async function startReg() {
+  try {
+    regStream = await navigator.mediaDevices.getUserMedia({ video: { width: 480, height: 360 } });
+    document.getElementById('regVideo').srcObject = regStream;
+    document.getElementById('regPlaceholder').style.display = 'none';
+    document.getElementById('regVideo').style.display = 'block';
+    document.getElementById('captureBtn').disabled = false;
+    document.getElementById('camToggle').innerHTML = '<i class="fas fa-stop"></i> Stop';
+    cameraOn = true;
+  } catch (e) { alert('Camera error: ' + e.message); }
+}
+
+function stopReg() {
+  if (regStream) { regStream.getTracks().forEach(t => t.stop()); regStream = null; }
+  document.getElementById('regVideo').srcObject = null;
+  document.getElementById('regPlaceholder').style.display = 'flex';
+  document.getElementById('captureBtn').disabled = true;
+  document.getElementById('camToggle').innerHTML = '<i class="fas fa-play"></i> Start Camera';
+  cameraOn = false;
+}
+
+function capturePhoto() {
+  const video  = document.getElementById('regVideo');
+  const canvas = document.getElementById('regCanvas');
+  canvas.width  = video.videoWidth  || 480;
+  canvas.height = video.videoHeight || 360;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+
+  document.getElementById('faceImageData').value = dataUrl;
+  document.getElementById('capturedPreview').src = dataUrl;
+  document.getElementById('regVideo').style.display = 'none';
+  document.getElementById('previewWrap').style.display = 'block';
+  document.getElementById('captureBtn').style.display = 'none';
+  document.getElementById('retakeBtn').style.display = 'inline-flex';
+
+  const fs = document.getElementById('faceStatus');
+  fs.className = 'face-status face-captured';
+  fs.innerHTML = '<i class="fas fa-check-circle"></i> Face captured — ready to save';
+  stopReg();
+}
+
+function retake() {
+  document.getElementById('faceImageData').value = '';
+  document.getElementById('previewWrap').style.display = 'none';
+  document.getElementById('retakeBtn').style.display = 'none';
+  const fs = document.getElementById('faceStatus');
+  fs.className = 'face-status face-none';
+  fs.innerHTML = '<i class="fas fa-camera"></i> No face captured yet';
+  startReg();
+}
+</script>
+{% endblock %}

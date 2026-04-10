@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.env
+attendance.db
+static/uploads/*.jpg
+static/uploads/*.jpeg
+static/uploads/*.png
+*.egg-info/
+dist/
+build/
+.DS_Store
